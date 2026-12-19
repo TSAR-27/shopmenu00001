@@ -1,0 +1,94 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Our Menu</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+header{position:sticky;top:0;z-index:5;padding:14px 18px;display:flex;align-items:center;gap:12px;border-radius:0 0 24px 24px}
+header h1{font-size:20px;font-weight:800;letter-spacing:-.02em;flex:1}header small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px 120px}
+.search{margin:16px 0 4px}
+.cats{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.cats button{padding:9px 16px;border-radius:14px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap;color:var(--mute)}
+.cats .on{background:var(--ink);color:#fff;border-color:var(--ink)}
+h2{font-size:18px;font-weight:800;margin:22px 0 10px}
+.item{display:flex;gap:14px;align-items:center;padding:14px;border-radius:var(--r);margin-bottom:12px;cursor:pointer;transition:.15s}
+.item:active{transform:scale(.99)}.item.off{opacity:.5;pointer-events:none}
+.item .t{flex:1;min-width:0}.item b{display:block;font-size:16px;margin:4px 0 2px}.item p{font-size:13px;color:var(--mute);line-height:1.4}
+.item .pr{font-weight:700;margin-top:6px}
+.pic{width:96px;height:96px;font-size:44px;position:relative}
+.act{position:absolute;left:50%;bottom:-12px;transform:translateX(-50%);z-index:2}
+.add{background:#fff;color:var(--green);font-weight:800;border-radius:12px;padding:8px 26px;box-shadow:0 4px 14px rgba(0,0,0,.14);border:1px solid var(--line)}
+.step{display:flex;align-items:center;background:#fff;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.14);border:1px solid var(--line);color:var(--green);font-weight:800}
+.step button{padding:7px 12px;color:var(--green);font-size:17px}.step span{min-width:18px;text-align:center}
+.picwrap{position:relative;padding-bottom:14px}
+.bar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));width:min(728px,calc(100% - 28px));padding:12px 14px 12px 20px;border-radius:20px;display:flex;align-items:center;justify-content:space-between;z-index:6}
+.bar.hide{display:none}.bar div{font-weight:700}.bar small{display:block;color:var(--mute);font-weight:500}
+.scrim{position:fixed;inset:0;background:rgba(20,20,30,.35);z-index:8;display:none}.scrim.on{display:block}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);width:min(760px,100%);max-height:90vh;overflow:auto;z-index:9;border-radius:28px 28px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));transition:transform .3s cubic-bezier(.2,.8,.2,1);background:rgba(255,255,255,.88)}
+.sheet.on{transform:translate(-50%,0)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.row .n{flex:1;font-weight:600}
+.row .step{box-shadow:none}.tot{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin:16px 0}
+.f{display:grid;gap:10px;margin-bottom:14px}
+.token{text-align:center;padding:10px 0}.token .no{font-size:64px;font-weight:800;color:var(--brand);letter-spacing:-.03em}
+.pill{display:inline-block;padding:6px 14px;border-radius:99px;background:#fff1e3;color:#c55f00;font-weight:700;font-size:13px}
+.empty{text-align:center;color:var(--mute);padding:30px}
+</style></head><body>
+<header class="glass"><div class="squircle" style="width:42px;height:42px;font-size:22px">🍽️</div>
+<h1 id="rname">Our Menu<small>Tap an item to add it to your cart</small></h1></header>
+<div class="wrap"><div class="search"><input id="q" placeholder="Search dishes" aria-label="Search dishes"></div>
+<div class="cats" id="cats"></div><div id="list"></div></div>
+<div class="bar glass hide" id="bar"><div><span id="bc"></span><small id="bt"></small></div><button class="btn" onclick="openSheet()">View cart</button></div>
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet glass" id="sheet"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+let menu=[],cat="All",cart={},unsub=null;
+try{cart=JSON.parse(localStorage.getItem("cart")||"{}")}catch(e){}
+const $=id=>document.getElementById(id);
+db.collection("menu").orderBy("name").onSnapshot(s=>{menu=s.docs.map(d=>({id:d.id,...d.data()}));
+ for(const k in cart) if(!menu.find(m=>m.id===k)) delete cart[k]; render()},
+ e=>{$("list").innerHTML='<p class="empty">Could not load the menu. Check firebase-config.js and Firestore rules.</p>'});
+$("q").oninput=render;
+function visual(m){return m.img?`<img src="${esc(m.img)}" alt="" loading="lazy">`:esc(m.emoji||"🍛")}
+function ctl(m){const q=cart[m.id]||0;return q?`<div class="step" onclick="event.stopPropagation()"><button aria-label="Remove one" onclick="chg('${m.id}',-1)">−</button><span>${q}</span><button aria-label="Add one" onclick="chg('${m.id}',1)">+</button></div>`:`<button class="add" onclick="event.stopPropagation();chg('${m.id}',1)">ADD</button>`}
+function render(){
+ const cats=["All",...new Set(menu.map(m=>m.category||"Others"))];
+ $("cats").innerHTML=cats.map(c=>`<button class="${c===cat?"on":""}" onclick="cat='${esc(c).replace(/'/g,"")}';render()">${esc(c)}</button>`).join("");
+ if(!cats.includes(cat))cat="All";
+ const q=$("q").value.toLowerCase().trim();
+ const f=menu.filter(m=>(cat==="All"||(m.category||"Others")===cat)&&(!q||m.name.toLowerCase().includes(q)));
+ if(!f.length){$("list").innerHTML='<p class="empty">No dishes found.</p>';return bar()}
+ const groups={};f.forEach(m=>(groups[m.category||"Others"]??=[]).push(m));
+ $("list").innerHTML=Object.entries(groups).map(([g,a])=>`<h2>${esc(g)}</h2>`+a.map(m=>`
+ <div class="item glass ${m.available===false?"off":""}" onclick="chg('${m.id}',1)">
+  <div class="t"><span class="veg ${m.veg===false?"nv":""}"></span><b>${esc(m.name)}</b><p>${esc(m.desc||"")}</p><div class="pr">${money(m.price)}${m.available===false?" · Sold out":""}</div></div>
+  <div class="picwrap"><div class="squircle pic">${visual(m)}</div><div class="act">${ctl(m)}</div></div></div>`).join("")).join("");
+ bar()}
+function chg(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];localStorage.setItem("cart",JSON.stringify(cart));render();if($("sheet").classList.contains("on"))cartView()}
+function lines(){return Object.entries(cart).map(([id,q])=>{const m=menu.find(x=>x.id===id);return m&&{id,name:m.name,price:m.price,qty:q}}).filter(Boolean)}
+function total(){return lines().reduce((s,l)=>s+l.price*l.qty,0)}
+function bar(){const n=lines().reduce((s,l)=>s+l.qty,0);$("bar").classList.toggle("hide",!n);$("bc").textContent=n+(n>1?" items":" item");$("bt").textContent=money(total())}
+function openSheet(){cartView();$("sheet").classList.add("on");$("scrim").classList.add("on")}
+function closeSheet(){$("sheet").classList.remove("on");$("scrim").classList.remove("on")}
+function cartView(){const L=lines();if(!L.length){$("sheet").innerHTML='<p class="empty">Your cart is empty.</p><button class="btn ghost" style="width:100%" onclick="closeSheet()">Browse menu</button>';return}
+ $("sheet").innerHTML=`<h2 style="margin-top:0">Your cart</h2>`+L.map(l=>`<div class="row"><span class="n">${esc(l.name)}</span><div class="step"><button aria-label="Remove one" onclick="chg('${l.id}',-1)">−</button><span>${l.qty}</span><button aria-label="Add one" onclick="chg('${l.id}',1)">+</button></div><b style="min-width:64px;text-align:right">${money(l.price*l.qty)}</b></div>`).join("")+
+ `<div class="tot"><span>Total</span><span>${money(total())}</span></div>
+ <div class="f"><input id="cn" placeholder="Your name" maxlength="40"><input id="cp" placeholder="Phone or table number" maxlength="20"></div>
+ <button class="btn" id="po" style="width:100%" onclick="place()">Place order</button>`}
+async function place(){const L=lines(),name=$("cn").value.trim(),phone=$("cp").value.trim();
+ if(!name||!phone){alert("Please enter your name and phone or table number.");return}
+ $("po").disabled=true;$("po").textContent="Placing order…";
+ try{const cref=db.collection("meta").doc("counter"),oref=db.collection("orders").doc();
+  const day=new Date().toISOString().slice(0,10);let token;
+  await db.runTransaction(async t=>{const s=await t.get(cref);const d=s.exists?s.data():{};token=(d.day===day?d.n:0)+1;
+   t.set(cref,{day,n:token});
+   t.set(oref,{token,name,phone,items:L,total:total(),status:"new",createdAt:firebase.firestore.FieldValue.serverTimestamp()})});
+  cart={};localStorage.removeItem("cart");render();track(oref.id,token)}
+ catch(e){alert("Could not place the order. Please try again.");$("po").disabled=false;$("po").textContent="Place order"}}
+const label={new:"Order received",preparing:"Being prepared",ready:"Ready for pickup",done:"Completed"};
+function track(id,token){if(unsub)unsub();
+ $("sheet").innerHTML=`<div class="token"><div style="font-size:42px">✅</div><p style="font-weight:700;margin:6px 0">Order placed. Your token is</p><div class="no">#${token}</div><span class="pill" id="st">Order received</span><p style="color:var(--mute);font-size:13px;margin:14px 0">Keep this token handy. We will call it when your order is ready.</p></div><button class="btn" style="width:100%" onclick="closeSheet()">Back to menu</button>`;
+ unsub=db.collection("orders").doc(id).onSnapshot(s=>{const d=s.data();if(d&&$("st"))$("st").textContent=label[d.status]||d.status})}
+</script></body></html>

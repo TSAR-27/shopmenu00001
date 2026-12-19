@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.wrap{max-width:900px;margin:0 auto;padding:18px 16px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:16px}.top h1{flex:1;font-size:22px;font-weight:800}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tabs button{padding:10px 18px;border-radius:14px;background:#fff;border:1px solid var(--line);font-weight:700;color:var(--mute)}
+.tabs .on{background:var(--ink);color:#fff}
+.card{padding:16px;border-radius:22px;margin-bottom:12px}
+.login{max-width:360px;margin:12vh auto;padding:28px;border-radius:28px;display:grid;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px}
+.o{display:flex;gap:14px;align-items:flex-start}.o .tk{font-size:28px;font-weight:800;color:var(--brand);min-width:70px}
+.o ul{list-style:none;padding:0;margin:6px 0;font-size:14px;color:#444}.o .m{flex:1}
+.st{display:flex;gap:6px;flex-wrap:wrap}.st button{padding:7px 12px;border-radius:11px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:13px}
+.st .on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.mi{display:flex;align-items:center;gap:12px}.mi .squircle{width:54px;height:54px;font-size:26px}.mi .t{flex:1}
+.mi small{color:var(--mute)}.sm{padding:8px 12px;border-radius:11px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:13px}
+.del{color:#d33}.hide{display:none}.tag{font-size:12px;color:var(--mute)}
+</style></head><body>
+<form class="login glass" id="login" onsubmit="signin(event)"><div class="squircle" style="width:52px;height:52px;font-size:26px">🔐</div>
+<h1 style="font-size:22px">Owner login</h1><input id="em" type="email" placeholder="Email" required autocomplete="username"><input id="pw" type="password" placeholder="Password" required autocomplete="current-password">
+<button class="btn">Sign in</button><p id="err" class="tag"></p></form>
+<div class="wrap hide" id="app">
+ <div class="top"><h1>Restaurant admin</h1><a class="sm" href="index.html" target="_blank" style="text-decoration:none;color:inherit">View menu</a><button class="sm" onclick="firebase.auth().signOut()">Sign out</button></div>
+ <div class="tabs"><button id="t1" class="on" onclick="tab(1)">Orders</button><button id="t2" onclick="tab(2)">Menu items</button></div>
+ <div id="p1"></div>
+ <div id="p2" class="hide">
+  <form class="card glass" onsubmit="save(event)"><h3 id="ft" style="margin-bottom:12px">Add dish</h3><input type="hidden" id="id">
+   <div class="grid"><input id="name" placeholder="Dish name" required><input id="price" type="number" min="0" placeholder="Price (₹)" required>
+   <input id="category" placeholder="Category e.g. Starters" required><select id="veg"><option value="1">Veg</option><option value="0">Non-veg</option></select>
+   <input id="emoji" placeholder="Emoji e.g. 🍕" maxlength="4"><input id="img" placeholder="Image URL (optional)"></div>
+   <input id="desc" placeholder="Short description" maxlength="90" style="margin-bottom:12px">
+   <button class="btn">Save dish</button> <button type="button" class="sm" onclick="resetF()">Clear</button></form>
+  <div id="ml"></div></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+const $=i=>document.getElementById(i);let items=[],unsubs=[],first=true;
+function signin(e){e.preventDefault();firebase.auth().signInWithEmailAndPassword($("em").value,$("pw").value).catch(()=>$("err").textContent="Wrong email or password.")}
+firebase.auth().onAuthStateChanged(u=>{$("login").classList.toggle("hide",!!u);$("app").classList.toggle("hide",!u);unsubs.forEach(f=>f());unsubs=[];if(u)start()});
+function tab(n){[1,2].forEach(i=>{$("p"+i).classList.toggle("hide",i!==n);$("t"+i).classList.toggle("on",i===n)})}
+function beep(){try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.25)}catch(e){}}
+const S=["new","preparing","ready","done"],SL={new:"New",preparing:"Preparing",ready:"Ready",done:"Done"};
+function start(){first=true;
+ unsubs.push(db.collection("orders").orderBy("createdAt","desc").limit(60).onSnapshot(s=>{
+  if(!first&&s.docChanges().some(c=>c.type==="added"))beep();first=false;
+  $("p1").innerHTML=s.docs.length?s.docs.map(d=>{const o=d.data(),t=o.createdAt?o.createdAt.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"";
+   return `<div class="card glass o"><div class="tk">#${o.token}</div><div class="m"><b>${esc(o.name)}</b> <span class="tag">${esc(o.phone)} · ${t}</span>
+   <ul>${o.items.map(i=>`<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul><b>${money(o.total)}</b></div>
+   <div class="st" style="max-width:150px">${S.map(x=>`<button class="${o.status===x?"on":""}" onclick="setSt('${d.id}','${x}')">${SL[x]}</button>`).join("")}</div></div>`}).join(""):'<p class="tag">No orders yet. New orders appear here with a beep.</p>'}));
+ unsubs.push(db.collection("menu").orderBy("name").onSnapshot(s=>{items=s.docs.map(d=>({id:d.id,...d.data()}));
+  $("ml").innerHTML=items.map(m=>`<div class="card glass mi"><div class="squircle">${m.img?`<img src="${esc(m.img)}" alt="">`:esc(m.emoji||"🍛")}</div>
+  <div class="t"><b>${esc(m.name)}</b><br><small>${esc(m.category)} · ${money(m.price)}</small></div>
+  <button class="sm" onclick="avail('${m.id}',${m.available===false})">${m.available===false?"Mark available":"Mark sold out"}</button>
+  <button class="sm" onclick="edit('${m.id}')">Edit</button><button class="sm del" onclick="rm('${m.id}')">Delete</button></div>`).join("")}))}
+const setSt=(id,s)=>db.collection("orders").doc(id).update({status:s});
+const avail=(id,v)=>db.collection("menu").doc(id).update({available:v});
+function rm(id){if(confirm("Delete this dish?"))db.collection("menu").doc(id).delete()}
+function edit(id){const m=items.find(x=>x.id===id);$("id").value=id;["name","price","category","emoji","img","desc"].forEach(k=>$(k).value=m[k]??"");$("veg").value=m.veg===false?"0":"1";$("ft").textContent="Edit dish";scrollTo({top:0,behavior:"smooth"})}
+function resetF(){$("id").value="";["name","price","category","emoji","img","desc"].forEach(k=>$(k).value="");$("ft").textContent="Add dish"}
+async function save(e){e.preventDefault();const d={name:$("name").value.trim(),price:+$("price").value,category:$("category").value.trim(),emoji:$("emoji").value.trim(),img:$("img").value.trim(),desc:$("desc").value.trim(),veg:$("veg").value==="1"};
+ const id=$("id").value;if(id)await db.collection("menu").doc(id).update(d);else await db.collection("menu").add({...d,available:true});resetF()}
+</script></body></html>
