@@ -31,11 +31,30 @@ h2{font-size:18px;font-weight:800;margin:22px 0 10px}
 .f{display:grid;gap:10px;margin-bottom:14px}
 .token{text-align:center;padding:10px 0}.token .no{font-size:64px;font-weight:800;color:var(--brand);letter-spacing:-.03em}
 .pill{display:inline-block;padding:6px 14px;border-radius:99px;background:#fff1e3;color:#c55f00;font-weight:700;font-size:13px}
+.sps{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 18px;scrollbar-width:none}.sp{flex:none;width:150px;padding:12px;border-radius:var(--r);text-align:center;cursor:pointer;position:relative}.sp b{display:block;margin:10px 0 2px;font-size:14px}.sp .spp{width:100%;height:110px;font-size:46px}.sp .pr{font-weight:700;font-size:13px;margin-bottom:22px}.sp .spa{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%)}
+.trk{display:flex;gap:8px;overflow-x:auto;padding:12px 0 0;scrollbar-width:none}.trk:empty{display:none}
+.trk button{flex:none;padding:10px 16px;border-radius:16px;font-weight:700;font-size:13px;display:flex;gap:8px;align-items:center}
+.trk .d{width:8px;height:8px;border-radius:50%;background:var(--brand);animation:pl 1.4s infinite}.trk .rdy .d{background:var(--green)}.trk .fin .d{background:#bbb;animation:none}
+@keyframes pl{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.trk .d{animation:none}}
+.pg{display:flex;justify-content:space-between;margin:20px 6px 8px;position:relative}.pg:before{content:"";position:absolute;left:12%;right:12%;top:13px;height:3px;background:var(--line)}
+.pg div{position:relative;text-align:center;font-size:12px;font-weight:600;color:var(--mute);flex:1}.pg i{display:block;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--line);margin:0 auto 6px;display:grid;place-items:center;font-style:normal;font-size:14px}
+.pg .on{color:var(--ink)}.pg .on i{background:var(--brand);border-color:var(--brand);color:#fff}
+.ol{text-align:left;font-size:14px;color:#444;margin:10px 0 16px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.7)}.ol div{display:flex;justify-content:space-between;padding:3px 0}
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(700px 420px at 50% 35%,#fff3e6,#fff 70%);transition:opacity .7s ease,visibility .7s}
+#splash.out{opacity:0;visibility:hidden}.sc{text-align:center;padding:24px}
+.lg{width:104px;height:104px;font-size:50px;margin:0 auto 22px;background:#fff;box-shadow:0 18px 44px rgba(252,128,25,.22),0 2px 8px rgba(0,0,0,.06);animation:pop .8s cubic-bezier(.2,.9,.3,1.2) both}
+#sname{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1.1}#stag{color:var(--mute);margin-top:8px;font-size:15px;min-height:22px}
+.ldr{width:210px;height:5px;border-radius:9px;background:#ececf0;margin:34px auto 0;overflow:hidden}
+.ldr i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#fc8019,#ffb066);transition:width .45s ease;position:relative;overflow:hidden}
+.ldr i:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:translateX(-100%);animation:sh 1.3s infinite}
+@keyframes sh{to{transform:translateX(100%)}}@keyframes pop{from{opacity:0;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){.lg,.ldr i:after{animation:none}#splash{transition:none}}
 .empty{text-align:center;color:var(--mute);padding:30px}
 </style></head><body>
-<header class="glass"><div class="squircle" style="width:42px;height:42px;font-size:22px">🍽️</div>
-<h1 id="rname">Our Menu<small>Tap an item to add it to your cart</small></h1></header>
-<div class="wrap"><div class="search"><input id="q" placeholder="Search dishes" aria-label="Search dishes"></div>
+<div id="splash"><div class="sc"><div class="squircle lg" id="slogo">🍽️</div><h1 id="sname"></h1><p id="stag"></p><div class="ldr"><i id="sbar"></i></div></div></div>
+<header class="glass"><div class="squircle" id="hlogo" style="width:42px;height:42px;font-size:22px">🍽️</div>
+<h1><span id="hname">Our Menu</span><small id="htag">Tap an item to add it to your cart</small></h1></header>
+<div class="wrap"><div class="trk" id="trk"></div><div class="search"><input id="q" placeholder="Search dishes" aria-label="Search dishes"></div>
 <div class="cats" id="cats"></div><div id="list"></div></div>
 <div class="bar glass hide" id="bar"><div><span id="bc"></span><small id="bt"></small></div><button class="btn" onclick="openSheet()">View cart</button></div>
 <div class="scrim" id="scrim" onclick="closeSheet()"></div>
@@ -44,28 +63,46 @@ h2{font-size:18px;font-weight:800;margin:22px 0 10px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script>
-let menu=[],cat="All",cart={},unsub=null;
+let menu=[],secs=[],CATS=["All"],cat="All",cart={},unsub=null;
 try{cart=JSON.parse(localStorage.getItem("cart")||"{}")}catch(e){}
 const $=id=>document.getElementById(id);
+let cfg={};try{cfg=JSON.parse(localStorage.getItem("shopcfg")||"{}")}catch(e){}
+const logoH=()=>cfg.logo?`<img src="${esc(cfg.logo)}" alt="">`:"🍽️";
+function applyCfg(){const n=cfg.name||"Our Menu";$("sname").textContent=cfg.name||"";$("stag").textContent=cfg.tagline||"";
+ $("slogo").innerHTML=logoH();$("hlogo").innerHTML=logoH();$("hname").textContent=n;if(cfg.tagline)$("htag").textContent=cfg.tagline;document.title=n;
+ if(cfg.logo){let l=document.querySelector("link[rel=icon]");if(!l){l=document.createElement("link");l.rel="icon";document.head.appendChild(l)}l.href=cfg.logo}}
+applyCfg();
+const need={menu:0,secs:0,cfg:0},t0=Date.now();let pr=8,gone=false;
+$("sbar").style.width="8%";
+const tick=setInterval(()=>{pr+=(88-pr)*.12;$("sbar").style.width=pr+"%"},350);
+function finish(){if(gone)return;gone=true;clearInterval(tick);$("sbar").style.width="100%";setTimeout(()=>{$("splash").classList.add("out");setTimeout(()=>$("splash").remove(),800)},450)}
+function ready(k){need[k]=1;if(need.menu&&need.secs&&need.cfg)setTimeout(finish,Math.max(0,1900-(Date.now()-t0)))}
+setTimeout(finish,8000);
+db.collection("settings").doc("shop").onSnapshot(x=>{cfg=x.exists?x.data():{};try{localStorage.setItem("shopcfg",JSON.stringify(cfg))}catch(e){}applyCfg();ready("cfg")},()=>ready("cfg"));
+
 db.collection("menu").orderBy("name").onSnapshot(s=>{menu=s.docs.map(d=>({id:d.id,...d.data()}));
- for(const k in cart) if(!menu.find(m=>m.id===k)) delete cart[k]; render()},
- e=>{$("list").innerHTML='<p class="empty">Could not load the menu. Check firebase-config.js and Firestore rules.</p>'});
+ for(const k in cart) if(!menu.find(m=>m.id===k)) delete cart[k]; render();ready("menu")},
+ e=>{ready("menu");$("list").innerHTML='<p class="empty">Could not load the menu. Check firebase-config.js and Firestore rules.</p>'});
+db.collection("sections").orderBy("order").onSnapshot(x=>{secs=x.docs.map(d=>d.data().name);render();ready("secs")},()=>ready("secs"));
+function setCat(i){cat=CATS[i];render()}
 $("q").oninput=render;
-function visual(m){return m.img?`<img src="${esc(m.img)}" alt="" loading="lazy">`:esc(m.emoji||"🍛")}
+function visual(m){return m.img?`<img src="${esc(m.img)}" alt="" loading="lazy">`:"🍛"}
 function ctl(m){const q=cart[m.id]||0;return q?`<div class="step" onclick="event.stopPropagation()"><button aria-label="Remove one" onclick="chg('${m.id}',-1)">−</button><span>${q}</span><button aria-label="Add one" onclick="chg('${m.id}',1)">+</button></div>`:`<button class="add" onclick="event.stopPropagation();chg('${m.id}',1)">ADD</button>`}
 function render(){
- const cats=["All",...new Set(menu.map(m=>m.category||"Others"))];
- $("cats").innerHTML=cats.map(c=>`<button class="${c===cat?"on":""}" onclick="cat='${esc(c).replace(/'/g,"")}';render()">${esc(c)}</button>`).join("");
- if(!cats.includes(cat))cat="All";
- const q=$("q").value.toLowerCase().trim();
+ const names=[...secs];menu.forEach(m=>{const c=m.category||"Others";if(!names.includes(c))names.push(c)});
+ const has=names.filter(n=>menu.some(m=>(m.category||"Others")===n));
+ CATS=["All",...has];if(!CATS.includes(cat))cat="All";
+ $("cats").innerHTML=CATS.map((c,i)=>`<button class="${c===cat?"on":""}" onclick="setCat(${i})">${esc(c)}</button>`).join("");
+ const q=$("q").value.toLowerCase().trim();let html="";
+ const sp=menu.filter(m=>m.special&&m.available!==false);
+ if(cat==="All"&&!q&&sp.length)html+=`<h2>Today’s special</h2><div class="sps">`+sp.map(m=>`<div class="sp glass" onclick="chg('${m.id}',1)"><div class="squircle spp">${visual(m)}</div><b>${esc(m.name)}</b><div class="pr">${money(m.price)}</div><div class="spa">${ctl(m)}</div></div>`).join("")+`</div>`;
  const f=menu.filter(m=>(cat==="All"||(m.category||"Others")===cat)&&(!q||m.name.toLowerCase().includes(q)));
- if(!f.length){$("list").innerHTML='<p class="empty">No dishes found.</p>';return bar()}
- const groups={};f.forEach(m=>(groups[m.category||"Others"]??=[]).push(m));
- $("list").innerHTML=Object.entries(groups).map(([g,a])=>`<h2>${esc(g)}</h2>`+a.map(m=>`
+ has.forEach(n=>{const a=f.filter(m=>(m.category||"Others")===n);if(!a.length)return;
+  html+=`<h2>${esc(n)}</h2>`+a.map(m=>`
  <div class="item glass ${m.available===false?"off":""}" onclick="chg('${m.id}',1)">
-  <div class="t"><span class="veg ${m.veg===false?"nv":""}"></span><b>${esc(m.name)}</b><p>${esc(m.desc||"")}</p><div class="pr">${money(m.price)}${m.available===false?" · Sold out":""}</div></div>
-  <div class="picwrap"><div class="squircle pic">${visual(m)}</div><div class="act">${ctl(m)}</div></div></div>`).join("")).join("");
- bar()}
+  <div class="t"><span class="veg ${m.veg===false?"nv":""}"></span><b>${esc(m.name)}</b><p>${esc(m.desc||"")}</p><div class="pr">${money(m.price)}${m.available===false?" · Out of order":""}</div></div>
+  <div class="picwrap"><div class="squircle pic">${visual(m)}</div><div class="act">${ctl(m)}</div></div></div>`).join("")});
+ $("list").innerHTML=html||'<p class="empty">No dishes found.</p>';bar()}
 function chg(id,d){cart[id]=(cart[id]||0)+d;if(cart[id]<=0)delete cart[id];localStorage.setItem("cart",JSON.stringify(cart));render();if($("sheet").classList.contains("on"))cartView()}
 function lines(){return Object.entries(cart).map(([id,q])=>{const m=menu.find(x=>x.id===id);return m&&{id,name:m.name,price:m.price,qty:q}}).filter(Boolean)}
 function total(){return lines().reduce((s,l)=>s+l.price*l.qty,0)}
@@ -85,10 +122,25 @@ async function place(){const L=lines(),name=$("cn").value.trim(),phone=$("cp").v
   await db.runTransaction(async t=>{const s=await t.get(cref);const d=s.exists?s.data():{};token=(d.day===day?d.n:0)+1;
    t.set(cref,{day,n:token});
    t.set(oref,{token,name,phone,items:L,total:total(),status:"new",createdAt:firebase.firestore.FieldValue.serverTimestamp()})});
-  cart={};localStorage.removeItem("cart");render();track(oref.id,token)}
+  cart={};localStorage.removeItem("cart");render();addOrder({id:oref.id,token,items:L,total:L.reduce((t,l)=>t+l.price*l.qty,0)})}
  catch(e){alert("Could not place the order. Please try again.");$("po").disabled=false;$("po").textContent="Place order"}}
 const label={new:"Order received",preparing:"Being prepared",ready:"Ready for pickup",done:"Completed"};
-function track(id,token){if(unsub)unsub();
- $("sheet").innerHTML=`<div class="token"><div style="font-size:42px">✅</div><p style="font-weight:700;margin:6px 0">Order placed. Your token is</p><div class="no">#${token}</div><span class="pill" id="st">Order received</span><p style="color:var(--mute);font-size:13px;margin:14px 0">Keep this token handy. We will call it when your order is ready.</p></div><button class="btn" style="width:100%" onclick="closeSheet()">Back to menu</button>`;
- unsub=db.collection("orders").doc(id).onSnapshot(s=>{const d=s.data();if(d&&$("st"))$("st").textContent=label[d.status]||d.status})}
+let mine=[],stat={},subs={},viewing=null;
+try{mine=JSON.parse(localStorage.getItem("myorders")||"[]").filter(o=>Date.now()-o.ts<432e5)}catch(e){}
+const saveMine=()=>localStorage.setItem("myorders",JSON.stringify(mine));
+function addOrder(o){mine.unshift({...o,ts:Date.now()});mine=mine.slice(0,5);saveMine();watch(o.id);showOrder(o.id)}
+function watch(id){if(subs[id])return;subs[id]=db.collection("orders").doc(id).onSnapshot(s=>{const d=s.data();if(!d)return;
+ const old=stat[id];stat[id]=d.status;if(old&&old!==d.status&&d.status==="ready"&&navigator.vibrate)navigator.vibrate([200,100,200]);
+ drawTrk();if(viewing===id&&$("sheet").classList.contains("on"))showOrder(id)})}
+function drawTrk(){$("trk").innerHTML=mine.map(o=>{const st=stat[o.id]||"new";return `<button class="glass ${st==="ready"?"rdy":st==="done"?"fin":""}" onclick="showOrder('${o.id}');openOnly()"><span class="d"></span>Order #${o.token} · ${label[st]}</button>`}).join("")}
+function openOnly(){$("sheet").classList.add("on");$("scrim").classList.add("on")}
+function showOrder(id){const o=mine.find(x=>x.id===id);if(!o)return;viewing=id;const st=stat[id]||"new",i=st==="done"?3:["new","preparing","ready"].indexOf(st);
+ const steps=["Received","Preparing","Ready"];
+ $("sheet").innerHTML=`<div class="token"><p style="font-weight:700;color:var(--mute)">Your token</p><div class="no">#${o.token}</div><span class="pill">${label[st]}</span></div>
+ <div class="pg">${steps.map((n,k)=>`<div class="${k<=i?"on":""}"><i>${k<=i?"✓":""}</i>${n}</div>`).join("")}</div>
+ <div class="ol">${o.items.map(l=>`<div><span>${l.qty} × ${esc(l.name)}</span><span>${money(l.price*l.qty)}</span></div>`).join("")}<div style="font-weight:800;border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span>Total</span><span>${money(o.total)}</span></div></div>
+ <p style="color:var(--mute);font-size:13px;margin-bottom:14px;text-align:center">${st==="ready"?"Your order is ready. Show this token to collect it.":st==="done"?"Thank you. Enjoy your meal!":"This page updates by itself. You can close it and come back from the order bar at the top."}</p>
+ ${st==="done"?`<button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="dismissOrder('${id}')">Remove this order</button>`:""}<button class="btn" style="width:100%" onclick="closeSheet()">Back to menu</button>`}
+function dismissOrder(id){if(subs[id]){subs[id]();delete subs[id]}mine=mine.filter(o=>o.id!==id);saveMine();drawTrk();closeSheet()}
+mine.forEach(o=>watch(o.id));drawTrk();
 </script></body></html>
